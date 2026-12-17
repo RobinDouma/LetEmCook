@@ -4,11 +4,13 @@ import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import type { Dispatch, FormEvent, ReactNode, SetStateAction } from "react";
 import {
+  convertAmount,
   getDisplayAmount,
   transformStepAmounts,
   type UnitSystem,
 } from "@/lib/recipe-units";
 import {
+  isAppLanguage,
   languageOptions,
   translate,
   type AppLanguage,
@@ -19,6 +21,7 @@ type Ingredient = {
   metric: string;
   imperial: string;
   name: string;
+  sourceSystem?: UnitSystem;
 };
 
 type Recipe = {
@@ -437,6 +440,15 @@ export default function Home() {
   }, [language]);
 
   useEffect(() => {
+    try {
+      const savedLanguage = window.localStorage.getItem("letemcook-language");
+      if (savedLanguage && isAppLanguage(savedLanguage)) setLanguage(savedLanguage);
+    } catch {
+      setToast(translate("en", "languageLoadError"));
+    }
+  }, []);
+
+  useEffect(() => {
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
       void navigator.serviceWorker.register("/sw.js").catch((error: unknown) => {
         console.error("Service worker registration failed.", error);
@@ -554,14 +566,21 @@ export default function Home() {
   const updateIngredient = (
     setter: Dispatch<SetStateAction<Ingredient[]>>,
     index: number,
-    key: keyof Ingredient,
+    key: "metric" | "imperial" | "name",
     value: string,
   ) => {
-    setter((current) =>
-      current.map((ingredient, ingredientIndex) =>
-        ingredientIndex === index ? { ...ingredient, [key]: value } : ingredient,
-      ),
-    );
+    setter((current) => current.map((ingredient, ingredientIndex) => {
+      if (ingredientIndex !== index) return ingredient;
+      if (key === "name") return { ...ingredient, name: value };
+      const sourceSystem = key;
+      const counterpart = key === "metric" ? "imperial" : "metric";
+      return {
+        ...ingredient,
+        [key]: value,
+        [counterpart]: convertAmount(value, counterpart),
+        sourceSystem,
+      };
+    }));
   };
 
   const moveInList = <T,>(
@@ -810,7 +829,12 @@ export default function Home() {
                     onClick={() => {
                       setLanguage(option.code);
                       setLanguageOpen(false);
-                      setToast(translate(option.code, "languageSaved", { language: option.label }));
+                      try {
+                        window.localStorage.setItem("letemcook-language", option.code);
+                        setToast(translate(option.code, "languageSaved", { language: option.label }));
+                      } catch {
+                        setToast(translate(option.code, "languageSaveError"));
+                      }
                     }}
                   >
                     {option.label}

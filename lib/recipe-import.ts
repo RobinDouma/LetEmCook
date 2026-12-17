@@ -1,9 +1,11 @@
 import { isIP } from "node:net";
+import { convertAmount } from "./recipe-units.ts";
 
 export type ImportedIngredient = {
   metric: string;
   imperial: string;
   name: string;
+  sourceSystem?: "metric" | "imperial";
 };
 
 export type ImportedRecipe = {
@@ -25,20 +27,19 @@ const RECIPE_TYPES = new Set(["recipe"]);
 const METRIC_UNITS = new Set([
   "g", "gram", "grams", "kg", "kilogram", "kilograms", "mg", "milligram",
   "milligrams", "ml", "milliliter", "milliliters", "millilitre", "millilitres",
-  "l", "liter", "liters", "litre", "litres", "dl", "cl", "msk", "tsk",
-  "krm", "kryddmått", "°c", "c",
+  "l", "liter", "liters", "litre", "litres", "dl", "cl", "msk", "matsked",
+  "matskedar", "tsk", "tesked", "teskedar", "krm", "kryddmått", "kopp", "°c",
 ]);
 const IMPERIAL_UNITS = new Set([
-  "cup", "cups", "oz", "ounce", "ounces", "lb", "lbs", "pound", "pounds",
-  "fl-oz", "pint", "pints", "quart", "quarts", "gallon", "gallons", "°f", "f",
+  "cup", "cups", "c", "oz", "ounce", "ounces", "lb", "lbs", "pound", "pounds",
+  "fl-oz", "fl oz", "fluid ounce", "fluid ounces", "pint", "pints", "quart",
+  "quarts", "gallon", "gallons", "°f", "tsp", "teaspoon", "teaspoons", "tbsp",
+  "tbs", "tablespoon", "tablespoons",
 ]);
-const SHARED_UNITS = new Set([
-  "tsp", "teaspoon", "teaspoons", "tbsp", "tablespoon", "tablespoons",
-  "st",
-]);
+const SHARED_UNITS = new Set(["st"]);
 const FRACTIONS = "¼½¾⅓⅔⅛⅜⅝⅞⅙⅚⅕⅖⅗⅘⅐⅑⅒";
 const QUANTITY_PREFIX = new RegExp(
-  `^((?:\\d+(?:[.,]\\d+)?(?:\\s+\\d+\\/\\d+)?|\\d+\\/\\d+|[${FRACTIONS}])(?:\\s*(?:to|[-–])\\s*(?:\\d+(?:[.,]\\d+)?|[${FRACTIONS}]))?(?:\\s*[x×]\\s*\\d+(?:[.,]\\d+)?)?)(?:\\s+|$)(.*)$`,
+  `^((?:\\d+(?:[.,]\\d+)?(?:\\s+\\d+\\/\\d+)?|\\d+\\/\\d+|[${FRACTIONS}])(?:\\s*(?:to|[-–])\\s*(?:\\d+(?:[.,]\\d+)?|[${FRACTIONS}]))?(?:\\s*[x×]\\s*\\d+(?:[.,]\\d+)?)?)(?:\\s+|(?=[a-zA-Zµ°])|$)(.*)$`,
   "i",
 );
 
@@ -122,12 +123,192 @@ function collectRecipeObjects(
 
   const object = value as Record<string, unknown>;
   const types = Array.isArray(object["@type"]) ? object["@type"] : [object["@type"]];
-  if (types.some((type) => typeof type === "string" && RECIPE_TYPES.has(type.toLowerCase()))) {
+  if (
+    types.some(
+      (type) =>
+        typeof type === "string" &&
+        RECIPE_TYPES.has(type.split(/[\/#]/).filter(Boolean).pop()?.toLowerCase() ?? ""),
+    )
+  ) {
     recipes.push(object);
   }
   for (const nested of Object.values(object)) {
     if (nested && typeof nested === "object") collectRecipeObjects(nested, recipes, depth + 1);
   }
+}
+
+type HtmlNode = {
+  tag: string;
+  attributes: Record<string, string>;
+  children: Array<HtmlNode | string>;
+};
+
+const VOID_TAGS = new Set([
+  "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+  "param", "source", "track", "wbr",
+]);
+
+function parseHtml(html: string): HtmlNode {
+  const root: HtmlNode = { tag: "root", attributes: {}, children: [] };
+  const stack = [root];
+  const tokens = html.match(/<!--[\s\S]*?-->|<![^>]*>|<\/?[a-z][^>]*>|[^<]+/gi) ?? [];
+
+  for (const token of tokens) {
+    if (token.startsWith("<!--") || token.startsWith("<!")) continue;
+    const closing = token.match(/^<\/\s*([a-z][\w:-]*)/i);
+    if (closing) {
+      for (let index = stack.length - 1; index > 0; index -= 1) {
+        if (stack[index].tag === closing[1].toLowerCase()) {
+          stack.length = index;
+          break;
+        }
+      }
+      continue;
+    }
+
+    const opening = token.match(/^<\s*([a-z][\w:-]*)\b([\s\S]*?)\/?>$/i);
+    if (opening) {
+      const tag = opening[1].toLowerCase();
+      const attributes: Record<string, string> = {};
+      const attributeText = opening[2].replace(/\/\s*$/, "");
+      for (const match of attributeText.matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
+        attributes[match[1].toLowerCase()] = decodeHtml(match[2] ?? match[3] ?? match[4] ?? "");
+      }
+      const node: HtmlNode = { tag, attributes, children: [] };
+      stack[stack.length - 1].children.push(node);
+      if (!VOID_TAGS.has(tag) && !token.endsWith("/>")) stack.push(node);
+      continue;
+    }
+
+    if (!token.startsWith("<")) stack[stack.length - 1].children.push(token);
+  }
+
+  return root;
+}
+
+function descendants(node: HtmlNode): HtmlNode[] {
+  return node.children.flatMap((child) =>
+    typeof child === "string" ? [] : [child, ...descendants(child)],
+  );
+}
+
+function nodeText(node: HtmlNode): string {
+  if (node.tag === "script" || node.tag === "style" || node.tag === "noscript") return "";
+  const text = node.children
+    .map((child) => typeof child === "string" ? child : nodeText(child))
+    .filter(Boolean)
+    .join(" ");
+  return decodeHtml(text.replace(/\s+/g, " ").trim());
+}
+
+function itemProperties(node: HtmlNode): HtmlNode[] {
+  return descendants(node).filter((child) => {
+    const properties = child.attributes.itemprop?.split(/\s+/) ?? [];
+    return properties.some(Boolean);
+  });
+}
+
+function propertyValue(node: HtmlNode): string {
+  const attribute =
+    node.tag === "meta" ? "content" :
+      node.tag === "time" ? "datetime" :
+        node.tag === "img" ? "src" :
+            node.tag === "a" || node.tag === "link" ? "href" :
+            node.tag === "data" ? "value" : "";
+  return (attribute && node.attributes[attribute]) || nodeText(node);
+}
+
+function findMicrodataRecipe(html: string): Record<string, unknown> | null {
+  const root = parseHtml(html);
+  const recipe = descendants(root).find((node) =>
+    (node.attributes.itemtype ?? "").split(/\s+/).some((type) =>
+      RECIPE_TYPES.has(type.split(/[\/#]/).filter(Boolean).pop()?.toLowerCase() ?? ""),
+    ),
+  );
+  if (!recipe) return null;
+
+  const properties = itemProperties(recipe).filter((node) => {
+    const itemType = node.attributes.itemtype ?? "";
+    return !itemType.split(/\s+/).some((type) =>
+      RECIPE_TYPES.has(type.split(/[\/#]/).filter(Boolean).pop()?.toLowerCase() ?? ""),
+    );
+  });
+  const values = (name: string) =>
+    properties
+      .filter((node) => node.attributes.itemprop?.split(/\s+/).includes(name))
+      .map(propertyValue)
+      .filter(Boolean);
+  const first = (name: string) => values(name)[0];
+  const instructions = values("recipeInstructions");
+  const instructionSteps = values("text");
+
+  return {
+    "@type": "Recipe",
+    name: first("name"),
+    description: first("description"),
+    image: values("image"),
+    recipeYield: values("recipeYield"),
+    prepTime: first("prepTime"),
+    cookTime: first("cookTime"),
+    totalTime: first("totalTime"),
+    recipeIngredient: values("recipeIngredient"),
+    recipeInstructions: instructionSteps.length ? instructionSteps : instructions,
+    recipeCategory: values("recipeCategory"),
+    recipeCuisine: values("recipeCuisine"),
+    keywords: values("keywords"),
+  };
+}
+
+function nodeClasses(node: HtmlNode): string[] {
+  return (node.attributes.class ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function findRecipeCard(html: string): Record<string, unknown> | null {
+  const root = parseHtml(html);
+  const nodes = descendants(root);
+  const findFirst = (classes: Set<string>) =>
+    nodes.find((node) => nodeClasses(node).some((name) => classes.has(name)));
+  const title = findFirst(new Set([
+    "wprm-recipe-name", "tasty-recipes-name", "recipe-card-title", "recipe-title",
+  ]));
+  const collectRows = (rowClasses: Set<string>, containerClasses: Set<string>) => {
+    const rows = nodes.filter((node) => nodeClasses(node).some((name) => rowClasses.has(name)));
+    for (const container of nodes.filter((node) => nodeClasses(node).some((name) => containerClasses.has(name)))) {
+      rows.push(...descendants(container).filter((node) => node.tag === "li"));
+    }
+    return rows
+      .filter((node, index, candidates) =>
+        candidates.findIndex((candidate) => candidate === node) === index &&
+        nodeText(node) &&
+        !nodeClasses(node).some((name) => /(?:group|title|container)$/.test(name)),
+      )
+      .map(nodeText);
+  };
+
+  const ingredients = collectRows(
+    new Set(["wprm-recipe-ingredient", "recipe-card-ingredient", "recipe-ingredient"]),
+    new Set(["tasty-recipes-ingredients", "recipe-ingredients", "recipe-card-ingredients"]),
+  );
+  const steps = collectRows(
+    new Set(["wprm-recipe-instruction-text", "recipe-card-instruction", "recipe-step"]),
+    new Set(["tasty-recipes-instructions", "recipe-instructions", "recipe-card-instructions", "recipe-method"]),
+  );
+  if (!title || (!ingredients.length && !steps.length)) return null;
+
+  const readClass = (classes: string[]) => {
+    const node = findFirst(new Set(classes));
+    return node ? nodeText(node) : "";
+  };
+  return {
+    "@type": "Recipe",
+    name: nodeText(title),
+    description: readClass(["wprm-recipe-summary", "tasty-recipes-description", "recipe-card-description"]),
+    recipeYield: readClass(["wprm-recipe-servings", "tasty-recipes-yield", "recipe-card-yield", "recipe-yield"]),
+    prepTime: readClass(["wprm-recipe-prep_time", "tasty-recipes-prep-time", "recipe-card-prep-time"]),
+    cookTime: readClass(["wprm-recipe-cook_time", "tasty-recipes-cook-time", "recipe-card-cook-time"]),
+    recipeIngredient: ingredients,
+    recipeInstructions: steps,
+  };
 }
 
 function recipeCompleteness(recipe: Record<string, unknown>): number {
@@ -162,15 +343,45 @@ function readStringList(value: unknown): string[] {
   return [];
 }
 
+function readIngredientList(value: unknown): string[] {
+  if (typeof value === "string") return value.split(/\r?\n/).map(cleanText).filter(Boolean);
+  if (Array.isArray(value)) return value.flatMap(readIngredientList);
+  if (value && typeof value === "object") {
+    const object = value as Record<string, unknown>;
+    if (typeof object.text === "string") return readIngredientList(object.text);
+    if (typeof object.name === "string") return readIngredientList(object.name);
+  }
+  return [];
+}
+
 function readMinutes(value: unknown): number | null {
   if (typeof value !== "string") return null;
   const match = value.match(/^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i);
-  if (!match) return null;
-  const minutes =
-    Number(match[1] ?? 0) * 1440 +
-    Number(match[2] ?? 0) * 60 +
-    Number(match[3] ?? 0) +
-    Number(match[4] ?? 0) / 60;
+  if (match) {
+    const minutes =
+      Number(match[1] ?? 0) * 1440 +
+      Number(match[2] ?? 0) * 60 +
+      Number(match[3] ?? 0) +
+      Number(match[4] ?? 0) / 60;
+    return Number.isFinite(minutes) ? Math.round(minutes) : null;
+  }
+
+  const clock = value.match(/^\s*(?:(\d+):)?(\d{1,2}):(\d{2})\s*$/);
+  if (clock) {
+    return Number(clock[1] ?? 0) * 60 + Number(clock[2]) + Math.round(Number(clock[3]) / 60);
+  }
+
+  const parts = [...value.matchAll(/(\d+(?:[.,]\d+)?)\s*(days?|d|hours?|hrs?|h|minutes?|mins?|minuten?|minutos?|min|seconds?|secs?|seconden|segundos?|s)\b/gi)];
+  if (!parts.length) return null;
+  const minutes = parts.reduce((total, part) => {
+    const amount = Number(part[1].replace(",", "."));
+    const unit = part[2].toLowerCase();
+    return total + amount * (
+      /^(?:d|days?)$/.test(unit) ? 1440 :
+        /^(?:h|hours?|hrs?)$/.test(unit) ? 60 :
+          /^(?:s|seconds?|secs?|seconden|segundos?)$/.test(unit) ? 1 / 60 : 1
+    );
+  }, 0);
   return Number.isFinite(minutes) ? Math.round(minutes) : null;
 }
 
@@ -192,20 +403,32 @@ function parseIngredient(value: string): ImportedIngredient {
 
   let amount = match[1].trim();
   let name = match[2].trim();
-  const unitMatch = name.match(/^([^\s,]+)/);
-  const unit = unitMatch?.[1]?.toLowerCase().replace(/[.,]$/, "");
+  const unitMatch = name.match(/^(?:(?:fl\.?\s?oz|fluid\s+ounces?)|[^\s,]+)/i);
+  const unit = unitMatch?.[0]?.toLowerCase().replace(/[.,]/g, "").replace(/\s+/g, " ");
 
   if (
     unitMatch &&
     unit &&
     (METRIC_UNITS.has(unit) || IMPERIAL_UNITS.has(unit) || SHARED_UNITS.has(unit))
   ) {
-    amount = `${amount} ${unitMatch[1]}`;
+    amount = `${amount} ${unitMatch[0]}`;
     name = name.slice(unitMatch[0].length).trim();
+    const sourceSystem = METRIC_UNITS.has(unit)
+      ? "metric"
+      : IMPERIAL_UNITS.has(unit)
+        ? "imperial"
+        : undefined;
+    const metric = METRIC_UNITS.has(unit) || SHARED_UNITS.has(unit)
+      ? amount
+      : convertAmount(amount, "metric");
+    const imperial = IMPERIAL_UNITS.has(unit) || SHARED_UNITS.has(unit)
+      ? amount
+      : convertAmount(amount, "imperial");
     return {
-      metric: METRIC_UNITS.has(unit) || SHARED_UNITS.has(unit) ? amount : "",
-      imperial: IMPERIAL_UNITS.has(unit) || SHARED_UNITS.has(unit) ? amount : "",
+      metric: metric === amount && !METRIC_UNITS.has(unit) && !SHARED_UNITS.has(unit) ? "" : metric,
+      imperial: imperial === amount && !IMPERIAL_UNITS.has(unit) && !SHARED_UNITS.has(unit) ? "" : imperial,
       name,
+      ...(sourceSystem ? { sourceSystem } : {}),
     };
   }
 
@@ -222,7 +445,10 @@ function instructionText(value: unknown): string[] {
 
   const object = value as Record<string, unknown>;
   if (typeof object.text === "string") return instructionText(object.text);
-  if (object.itemListElement) return instructionText(object.itemListElement);
+  if (object.itemListElement) {
+    const section = cleanText(object.name);
+    return [...(section ? [section] : []), ...instructionText(object.itemListElement)];
+  }
   if (object.recipeInstructions) return instructionText(object.recipeInstructions);
   if (typeof object.name === "string") return instructionText(object.name);
   return [];
@@ -247,7 +473,7 @@ function publicImageUrl(image: string, sourceUrl: string): string {
 }
 
 export function extractRecipe(html: string, sourceUrl: string): ImportedRecipe {
-  const recipe = findRecipeJsonLd(html);
+  const recipe = findRecipeJsonLd(html) ?? findMicrodataRecipe(html) ?? findRecipeCard(html);
   const pageTitle =
     readMetaContent(html, "og:title") ||
     readMetaContent(html, "twitter:title") ||
@@ -276,11 +502,7 @@ export function extractRecipe(html: string, sourceUrl: string): ImportedRecipe {
     };
   }
 
-  const ingredients = Array.isArray(recipe.recipeIngredient)
-    ? recipe.recipeIngredient.filter((item): item is string => typeof item === "string").map(parseIngredient)
-    : typeof recipe.recipeIngredient === "string"
-      ? recipe.recipeIngredient.split(/\r?\n/).filter(Boolean).map(parseIngredient)
-      : [];
+  const ingredients = readIngredientList(recipe.recipeIngredient).map(parseIngredient);
   const prepTimeMinutes = readMinutes(recipe.prepTime);
   const cookTimeMinutes = readMinutes(recipe.cookTime);
   const totalTimeMinutes = readMinutes(recipe.totalTime);
