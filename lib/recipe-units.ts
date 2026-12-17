@@ -3,6 +3,7 @@ export type UnitSystem = "metric" | "imperial";
 type IngredientAmount = {
   metric: string;
   imperial: string;
+  sourceSystem?: UnitSystem;
 };
 
 const fractionValues: Record<string, number> = {
@@ -36,7 +37,7 @@ const amountPattern = new RegExp(
 );
 
 type UnitInfo = {
-  dimension: "mass" | "volume";
+  dimension: "mass" | "volume" | "temperature";
   metric: boolean;
   unit: string;
   factor: number;
@@ -56,9 +57,12 @@ const unitPatterns: Array<{ pattern: RegExp; info: UnitInfo }> = [
   { pattern: /^(?:cups?|c)$/i, info: { dimension: "volume", metric: false, unit: "cup", factor: 236.5882365 } },
   { pattern: /^(?:tbsp|tbs|tablespoons?)$/i, info: { dimension: "volume", metric: false, unit: "tbsp", factor: 14.78676478125 } },
   { pattern: /^(?:tsp|teaspoons?)$/i, info: { dimension: "volume", metric: false, unit: "tsp", factor: 4.92892159375 } },
-  { pattern: /^(?:msk)$/i, info: { dimension: "volume", metric: true, unit: "msk", factor: 15 } },
-  { pattern: /^(?:tsk)$/i, info: { dimension: "volume", metric: true, unit: "tsk", factor: 5 } },
+  { pattern: /^(?:msk|matskedar?)$/i, info: { dimension: "volume", metric: true, unit: "msk", factor: 15 } },
+  { pattern: /^(?:tsk|teskedar?)$/i, info: { dimension: "volume", metric: true, unit: "tsk", factor: 5 } },
   { pattern: /^(?:krm|kryddmått)$/i, info: { dimension: "volume", metric: true, unit: "krm", factor: 1 } },
+  { pattern: /^(?:kopp)$/i, info: { dimension: "volume", metric: true, unit: "kopp", factor: 240 } },
+  { pattern: /^(?:°\s?c|degrees?\s+celsius|celsius)$/i, info: { dimension: "temperature", metric: true, unit: "°C", factor: 1 } },
+  { pattern: /^(?:°\s?f|degrees?\s+fahrenheit|fahrenheit)$/i, info: { dimension: "temperature", metric: false, unit: "°F", factor: 1 } },
 ];
 
 function parseNumber(value: string): number | null {
@@ -112,7 +116,7 @@ function formatNumber(value: number): string {
     if (glyph) return whole ? `${whole}${glyph}` : glyph;
   }
 
-  return Number(value.toFixed(value >= 10 ? 0 : 1)).toString();
+  return Number(value.toFixed(1)).toString();
 }
 
 function greatestCommonDivisor(left: number, right: number): number {
@@ -144,8 +148,13 @@ function formatAmountValues(
   spacing: string,
   remainder: string,
 ): string {
-  const firstText = formatNumber(first);
-  const secondText = second === null ? "" : `${separator}${formatNumber(second)}`;
+  const metricUnit = /^(?:mg|g|ml|cl|dl)$/i.test(remainder.trim());
+  const format = (value: number) =>
+    metricUnit
+      ? Number(value.toFixed(Math.abs(value) >= 10 ? 0 : 1)).toString()
+      : formatNumber(value);
+  const firstText = format(first);
+  const secondText = second === null ? "" : `${separator}${format(second)}`;
   return `${firstText}${secondText}${spacing}${remainder}`.trimEnd();
 }
 
@@ -163,8 +172,20 @@ function convertParsedAmount(
 ): { first: number; second: number | null; unit: string } | null {
   const source = findUnit(unitText);
   if (!source) return null;
+  if (source.dimension === "temperature") {
+    const convert = (value: number) => {
+      if (target === "metric" && !source.metric) return ((value - 32) * 5) / 9;
+      if (target === "imperial" && source.metric) return (value * 9) / 5 + 32;
+      return value;
+    };
+    return {
+      first: convert(first),
+      second: second === null ? null : convert(second),
+      unit: target === "metric" ? "°C" : "°F",
+    };
+  }
   if (source.metric === (target === "metric")) {
-    if (target === "metric" && ["msk", "tsk", "krm"].includes(source.unit)) {
+    if (target === "metric" && ["msk", "tsk", "krm", "kopp"].includes(source.unit)) {
       return {
         first: first * source.factor,
         second: second === null ? null : second * source.factor,
@@ -278,10 +299,13 @@ export function getDisplayAmount(
   servings: number,
   originalServings: number,
 ): string {
-  const preferred = target === "metric" ? ingredient.metric : ingredient.imperial;
-  const fallback = target === "metric" ? ingredient.imperial : ingredient.metric;
+  const source = ingredient.sourceSystem ?? target;
+  const preferred = source === "metric" ? ingredient.metric : ingredient.imperial;
+  const fallback = source === "metric" ? ingredient.imperial : ingredient.metric;
   const amount = preferred || fallback;
-  return scaleAmount(convertAmount(amount, target), servings, originalServings);
+  const temperature = /(?:°\s?[cf]|degrees?\s+(?:celsius|fahrenheit))\s*$/i.test(amount);
+  const scaled = temperature ? amount : scaleAmount(amount, servings, originalServings);
+  return convertAmount(scaled, target);
 }
 
 const stepUnitPattern =
@@ -327,7 +351,7 @@ export function transformStepAmounts(
       unit: string,
     ) => {
       const sourceAmount = `${first}${second ? `–${second}` : ""}${spacing}${unit}`;
-      const displayAmount = scaleAmount(convertAmount(sourceAmount, target), servings, originalServings);
+      const displayAmount = convertAmount(scaleAmount(sourceAmount, servings, originalServings), target);
       return `${prefix}${displayAmount}`;
     },
   );
