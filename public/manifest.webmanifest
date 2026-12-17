@@ -1,0 +1,18 @@
+{
+  "name": "LetEmCook — your recipes, your way",
+  "short_name": "LetEmCook",
+  "description": "A personal cookbook for the recipes you love.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f6f0",
+  "theme_color": "#f8f6f0",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
