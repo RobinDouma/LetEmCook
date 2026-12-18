@@ -1,14 +1,16 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, FormEvent, ReactNode, SetStateAction } from "react";
 import {
+  convertAmount,
   getDisplayAmount,
   transformStepAmounts,
   type UnitSystem,
 } from "@/lib/recipe-units";
 import {
+  isAppLanguage,
   languageOptions,
   translate,
   type AppLanguage,
@@ -19,6 +21,7 @@ type Ingredient = {
   metric: string;
   imperial: string;
   name: string;
+  sourceSystem?: UnitSystem;
 };
 
 type Recipe = {
@@ -40,6 +43,8 @@ type Recipe = {
 
 type View = "cookbook" | "favorites" | "shared" | "recent";
 type ImportMethod = "link" | "text" | "photo" | "manual";
+
+const totalRecipeTime = (recipe: Recipe) => recipe.prepTime + recipe.cookTime;
 
 type RecipeImportResult = {
   title: string;
@@ -64,7 +69,7 @@ const initialRecipes: Recipe[] = [
     description: "Cloud-soft middles, golden edges, and a little lemon zest.",
     image:
       "https://images.unsplash.com/photo-1528207776546-365bb710ee93?auto=format&fit=crop&w=1200&q=85",
-    tags: ["Brunch", "Vegetarian", "Weekend"],
+    tags: ["Brunch", "Vegetarian", "Weekend", "Breakfast", "Cheese"],
     favorite: true,
     servings: 4,
     prepTime: 10,
@@ -89,7 +94,7 @@ const initialRecipes: Recipe[] = [
     description: "Herby greens, warm spiced chickpeas, and a bright lemon tahini.",
     image:
       "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=1200&q=85",
-    tags: ["Quick", "Vegetarian", "Weeknight"],
+    tags: ["Quick", "Vegetarian", "Weeknight", "Vegan"],
     favorite: false,
     servings: 2,
     prepTime: 15,
@@ -114,7 +119,7 @@ const initialRecipes: Recipe[] = [
     description: "A glossy, savory-sweet glaze with rice and quick greens.",
     image:
       "https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=1200&q=85",
-    tags: ["Quick", "Seafood", "Weeknight"],
+    tags: ["Quick", "Seafood", "Weeknight", "Fish", "Asian", "Japanese"],
     favorite: true,
     servings: 2,
     prepTime: 10,
@@ -139,7 +144,7 @@ const initialRecipes: Recipe[] = [
     description: "One-pan comfort with sweet tomatoes, basil, and parmesan.",
     image:
       "https://images.unsplash.com/photo-1473093295043-cdd812d0e601?auto=format&fit=crop&w=1200&q=85",
-    tags: ["Vegetarian", "Comfort", "Weeknight"],
+    tags: ["Vegetarian", "Comfort", "Weeknight", "Italian", "Cheese"],
     favorite: false,
     servings: 3,
     prepTime: 10,
@@ -164,7 +169,7 @@ const initialRecipes: Recipe[] = [
     description: "Olive-oil rich, crisp underneath, and dotted with rosemary.",
     image:
       "https://images.unsplash.com/photo-1585478259715-876acc5be8eb?auto=format&fit=crop&w=1200&q=85",
-    tags: ["Baking", "Vegetarian", "Weekend"],
+    tags: ["Baking", "Vegetarian", "Weekend", "Italian"],
     favorite: false,
     servings: 8,
     prepTime: 25,
@@ -190,7 +195,7 @@ const initialRecipes: Recipe[] = [
     description: "Tender crumb, lots of zest, and a spoonful of thick yogurt.",
     image:
       "https://images.unsplash.com/photo-1519915028121-7d3463d20b13?auto=format&fit=crop&w=1200&q=85",
-    tags: ["Baking", "Vegetarian", "Sweet"],
+    tags: ["Baking", "Vegetarian", "Sweet", "Dessert", "Italian"],
     favorite: false,
     servings: 8,
     prepTime: 15,
@@ -216,7 +221,7 @@ const initialRecipes: Recipe[] = [
     description: "No boiling, one pan, and plenty of melty mozzarella.",
     image:
       "https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=1200&q=85",
-    tags: ["Quick", "Vegetarian", "Weeknight"],
+    tags: ["Quick", "Vegetarian", "Weeknight", "Italian", "Cheese"],
     favorite: false,
     servings: 4,
     prepTime: 8,
@@ -238,7 +243,55 @@ const initialRecipes: Recipe[] = [
   },
 ];
 
-const tags = ["All recipes", "Quick", "Vegetarian", "Weeknight", "Comfort"];
+const suggestedTags = [
+  "Air fryer",
+  "American",
+  "Asian",
+  "Baking",
+  "Beef",
+  "Breakfast",
+  "Brunch",
+  "Budget-friendly",
+  "Cheese",
+  "Chicken",
+  "Chinese",
+  "Comfort",
+  "Dairy-free",
+  "Dessert",
+  "Dinner",
+  "Freezer-friendly",
+  "Fish",
+  "French",
+  "Gluten-free",
+  "High-protein",
+  "Indian",
+  "Italian",
+  "Japanese",
+  "Kid-friendly",
+  "Korean",
+  "Lamb",
+  "Lunch",
+  "Make-ahead",
+  "Meal prep",
+  "Mediterranean",
+  "Mexican",
+  "Middle Eastern",
+  "Nut-free",
+  "One-pot",
+  "Pescatarian",
+  "Pork",
+  "Quick",
+  "Seafood",
+  "Snack",
+  "Sweet",
+  "Thai",
+  "Turkey",
+  "Vegan",
+  "Vegetarian",
+  "Weeknight",
+  "Weekend",
+];
+
 const filters: { id: View; icon: IconName }[] = [
   { id: "cookbook", icon: "book" },
   { id: "favorites", icon: "heart" },
@@ -385,10 +438,216 @@ function makeEditableCopy(recipe: Recipe): Recipe {
   };
 }
 
+function TagEditor({
+  selectedTags,
+  availableTags,
+  suggestedTags: tagSuggestions,
+  onChange,
+  label,
+  chooseTags,
+  placeholder,
+  addLabel,
+  localizeTag,
+  language,
+}: {
+  selectedTags: string[];
+  availableTags: string[];
+  suggestedTags: string[];
+  onChange: (tags: string[]) => void;
+  label: string;
+  chooseTags: string;
+  placeholder: string;
+  addLabel: string;
+  localizeTag: (tag: string) => string;
+  language: AppLanguage;
+}) {
+  const [newTag, setNewTag] = useState("");
+  const choiceMap = new Map<string, string>();
+  for (const tag of [...tagSuggestions, ...availableTags, ...selectedTags]) {
+    if (tag.trim()) choiceMap.set(tag.toLowerCase(), choiceMap.get(tag.toLowerCase()) ?? tag.trim());
+  }
+  const choices = [...choiceMap.values()].sort(
+    (a, b) => localizeTag(a).localeCompare(localizeTag(b), language),
+  );
+
+  const isSelected = (tag: string) =>
+    selectedTags.some((selectedTag) => selectedTag.toLowerCase() === tag.toLowerCase());
+  const toggleTag = (tag: string) => {
+    onChange(
+      isSelected(tag)
+        ? selectedTags.filter((selectedTag) => selectedTag.toLowerCase() !== tag.toLowerCase())
+        : [...selectedTags, tag],
+    );
+  };
+
+  const addTag = () => {
+    const tag = newTag.trim();
+    if (!tag) return;
+    const canonicalTag = choices.find((choice) => choice.toLowerCase() === tag.toLowerCase()) ?? tag;
+    if (!isSelected(canonicalTag)) {
+      onChange([...selectedTags, canonicalTag]);
+    }
+    setNewTag("");
+  };
+
+  return (
+    <div className="tag-editor">
+      <span className="tag-editor-label">{label}</span>
+      <details className="tag-select">
+        <summary>
+          <span className="tag-select-summary-text">
+            {selectedTags.length ? selectedTags.map(localizeTag).join(", ") : chooseTags}
+          </span>
+        </summary>
+        <div className="tag-select-options" role="group" aria-label={label}>
+          {choices.map((tag) => (
+            <label className="tag-select-option" key={tag}>
+              <input
+                type="checkbox"
+                checked={isSelected(tag)}
+                onChange={() => toggleTag(tag)}
+              />
+              <span>{localizeTag(tag)}</span>
+            </label>
+          ))}
+        </div>
+      </details>
+      <div className="tag-entry">
+        <input
+          value={newTag}
+          onChange={(event) => setNewTag(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              addTag();
+            }
+          }}
+          placeholder={placeholder}
+          aria-label={placeholder}
+        />
+        <button type="button" className="small-add" onClick={addTag} disabled={!newTag.trim()}>
+          {addLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function IngredientNameInput({
+  id,
+  value,
+  suggestions,
+  label,
+  placeholder,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  suggestions: string[];
+  label: string;
+  placeholder: string;
+  onChange: (value: string) => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+  const query = value.trim().toLocaleLowerCase();
+  const matches = query
+    ? suggestions
+        .filter(
+          (suggestion) =>
+            suggestion.toLocaleLowerCase().includes(query) &&
+            suggestion.toLocaleLowerCase() !== query,
+        )
+        .slice(0, 6)
+    : [];
+  const listId = `${id}-suggestions`;
+
+  const selectSuggestion = (suggestion: string) => {
+    onChange(suggestion);
+    setIsOpen(false);
+    setActiveSuggestion(-1);
+  };
+
+  return (
+    <div className="ingredient-name-field">
+      <input
+        id={id}
+        role="combobox"
+        aria-label={label}
+        aria-autocomplete="list"
+        aria-expanded={isOpen && matches.length > 0}
+        aria-controls={listId}
+        aria-activedescendant={
+          isOpen && activeSuggestion >= 0
+            ? `${listId}-option-${activeSuggestion}`
+            : undefined
+        }
+        value={value}
+        onFocus={() => setIsOpen(true)}
+        onBlur={() => setIsOpen(false)}
+        onChange={(event) => {
+          onChange(event.target.value);
+          setActiveSuggestion(-1);
+          setIsOpen(true);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown" && matches.length > 0) {
+            event.preventDefault();
+            setIsOpen(true);
+            setActiveSuggestion((current) => (current + 1) % matches.length);
+          } else if (event.key === "ArrowUp" && matches.length > 0) {
+            event.preventDefault();
+            setIsOpen(true);
+            setActiveSuggestion((current) =>
+              current <= 0 ? matches.length - 1 : current - 1,
+            );
+          } else if (event.key === "Enter" && isOpen && matches.length > 0) {
+            event.preventDefault();
+            selectSuggestion(matches[activeSuggestion] ?? matches[0]);
+          } else if (event.key === "Escape") {
+            setIsOpen(false);
+            setActiveSuggestion(-1);
+          }
+        }}
+        placeholder={placeholder}
+        autoComplete="off"
+      />
+      {isOpen && matches.length > 0 && (
+        <div
+          id={listId}
+          className="ingredient-filter-suggestions ingredient-name-suggestions"
+          role="listbox"
+        >
+          {matches.map((suggestion, index) => (
+            <button
+              type="button"
+              role="option"
+              id={`${listId}-option-${index}`}
+              aria-selected={activeSuggestion === index}
+              key={suggestion}
+              onMouseDown={(event) => event.preventDefault()}
+              onMouseMove={() => setActiveSuggestion(index)}
+              onClick={() => selectSuggestion(suggestion)}
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Home() {
   const [recipes, setRecipes] = useState(initialRecipes);
   const [view, setView] = useState<View>("cookbook");
-  const [activeTag, setActiveTag] = useState("All recipes");
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+  const [selectedFilterTags, setSelectedFilterTags] = useState<string[]>([]);
+  const [minimumCookTimeFilter, setMinimumCookTimeFilter] = useState(0);
+  const [maxCookTimeFilter, setMaxCookTimeFilter] = useState<number | null>(null);
+  const [selectedFilterIngredients, setSelectedFilterIngredients] = useState<string[]>([]);
+  const [ingredientInput, setIngredientInput] = useState("");
+  const [activeIngredientSuggestion, setActiveIngredientSuggestion] = useState(-1);
   const [search, setSearch] = useState("");
   const [units, setUnits] = useState<UnitSystem>("metric");
   const [language, setLanguage] = useState<AppLanguage>("en");
@@ -408,7 +667,7 @@ export default function Home() {
   const [draftImportNotice, setDraftImportNotice] = useState("");
   const [draftTitle, setDraftTitle] = useState("");
   const [draftImage, setDraftImage] = useState("");
-  const [draftTags, setDraftTags] = useState<string[]>(["New"]);
+  const [draftTags, setDraftTags] = useState<string[]>([]);
   const [draftIngredients, setDraftIngredients] = useState<Ingredient[]>([
     { metric: "", imperial: "", name: "" },
   ]);
@@ -418,6 +677,7 @@ export default function Home() {
   const [draftPrepTime, setDraftPrepTime] = useState(15);
   const [draftCookTime, setDraftCookTime] = useState(20);
   const [toast, setToast] = useState("");
+  const filterMenuRef = useRef<HTMLDivElement>(null);
   const t = (key: TranslationKey, values?: Record<string, string | number>) =>
     translate(language, key, values);
   const importWarningKeys: Record<string, TranslationKey> = {
@@ -431,10 +691,153 @@ export default function Home() {
   const localizeImportWarning = (warning: string) =>
     importWarningKeys[warning] ? t(importWarningKeys[warning]) : warning;
 
+  const availableTags = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+    for (const recipe of recipes) {
+      for (const tag of new Set(recipe.tags.map((item) => item.trim()).filter(Boolean))) {
+        const key = tag.toLowerCase();
+        const current = counts.get(key);
+        counts.set(key, current ? { ...current, count: current.count + 1 } : { label: tag, count: 1 });
+      }
+    }
+    return [...counts.values()]
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+      .map(({ label }) => label);
+  }, [recipes]);
+  const allRecipeIngredients = useMemo(() => {
+    const ingredientsByName = new Map<string, string>();
+    for (const recipe of recipes) {
+      for (const ingredient of recipe.ingredients) {
+        const name = ingredient.name.trim();
+        const key = name.toLowerCase();
+        if (name && !ingredientsByName.has(key)) ingredientsByName.set(key, name);
+      }
+    }
+    return [...ingredientsByName.values()].sort((a, b) =>
+      a.localeCompare(b, language, { sensitivity: "base" }),
+    );
+  }, [language, recipes]);
+  const cookbookIngredients = useMemo(() => {
+    const ingredientsByName = new Map<string, string>();
+    for (const recipe of recipes) {
+      if (recipe.sharedBy) continue;
+      for (const ingredient of recipe.ingredients) {
+        const name = ingredient.name.trim();
+        const key = name.toLowerCase();
+        if (name && !ingredientsByName.has(key)) ingredientsByName.set(key, name);
+      }
+    }
+    return [...ingredientsByName.values()].sort((a, b) =>
+      a.localeCompare(b, language, { sensitivity: "base" }),
+    );
+  }, [language, recipes]);
+  const ingredientSuggestions = useMemo(() => {
+    const query = ingredientInput.trim().toLowerCase();
+    if (!query) return [];
+    return cookbookIngredients
+      .filter(
+        (ingredient) =>
+          ingredient.toLowerCase().includes(query) &&
+          !selectedFilterIngredients.some(
+            (selected) => selected.toLowerCase() === ingredient.toLowerCase(),
+          ),
+      )
+      .slice(0, 6);
+  }, [cookbookIngredients, ingredientInput, selectedFilterIngredients]);
+  const recipeCandidates = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return recipes.filter((recipe) => {
+      const matchesView =
+        view === "shared"
+          ? Boolean(recipe.sharedBy)
+          : view === "favorites"
+            ? recipe.favorite
+            : !recipe.sharedBy;
+      const matchesTags =
+        selectedFilterTags.length === 0 ||
+        selectedFilterTags.some((tag) =>
+          recipe.tags.some((recipeTag) => recipeTag.toLowerCase() === tag.toLowerCase()),
+        );
+      const matchesIngredients =
+        selectedFilterIngredients.length === 0 ||
+        selectedFilterIngredients.every((selectedIngredient) =>
+          recipe.ingredients.some((ingredient) =>
+            ingredient.name.toLowerCase().includes(selectedIngredient.toLowerCase()),
+          ),
+        );
+      const matchesSearch =
+        !query ||
+        [recipe.title, recipe.description, ...recipe.tags, recipe.sharedBy ?? ""]
+          .join(" ")
+          .toLowerCase()
+          .includes(query);
+      return matchesView && matchesTags && matchesIngredients && matchesSearch;
+    });
+  }, [recipes, search, selectedFilterIngredients, selectedFilterTags, view]);
+  const maxAvailableCookTime = Math.max(
+    0,
+    ...recipeCandidates.map(totalRecipeTime),
+  );
+  const timeSliderMax = Math.max(1, maxAvailableCookTime);
+  const minimumCookTimeValue = Math.min(minimumCookTimeFilter, maxAvailableCookTime);
+  const maxCookTimeValue = Math.max(
+    minimumCookTimeValue,
+    Math.min(maxCookTimeFilter ?? maxAvailableCookTime, maxAvailableCookTime),
+  );
+  const activeFilterCount =
+    selectedFilterTags.length +
+    (minimumCookTimeValue > 0 || maxCookTimeValue < maxAvailableCookTime ? 1 : 0) +
+    selectedFilterIngredients.length;
+  const clearRecipeFilters = () => {
+    setSelectedFilterTags([]);
+    setMinimumCookTimeFilter(0);
+    setMaxCookTimeFilter(null);
+    setSelectedFilterIngredients([]);
+    setIngredientInput("");
+    setActiveIngredientSuggestion(-1);
+  };
+  const addIngredientFilter = (ingredient: string) => {
+    const name = ingredient.trim();
+    const cookbookName = cookbookIngredients.find(
+      (item) => item.toLowerCase() === name.toLowerCase(),
+    ) ?? ingredientSuggestions[0];
+    if (!cookbookName) return;
+    setSelectedFilterIngredients((current) =>
+      current.some((item) => item.toLowerCase() === cookbookName.toLowerCase())
+        ? current
+        : [...current, cookbookName],
+    );
+    setIngredientInput("");
+    setActiveIngredientSuggestion(-1);
+  };
+
+  useEffect(() => {
+    setSelectedFilterTags((current) => current.filter((tag) => availableTags.includes(tag)));
+  }, [availableTags]);
+
+  useEffect(() => {
+    setSelectedFilterIngredients((current) =>
+      current.filter((ingredient) =>
+        cookbookIngredients.some(
+          (item) => item.toLowerCase() === ingredient.toLowerCase(),
+        ),
+      ),
+    );
+  }, [cookbookIngredients]);
+
   useEffect(() => {
     document.documentElement.lang = language;
     document.title = translate(language, "documentTitle");
   }, [language]);
+
+  useEffect(() => {
+    try {
+      const savedLanguage = window.localStorage.getItem("letemcook-language");
+      if (savedLanguage && isAppLanguage(savedLanguage)) setLanguage(savedLanguage);
+    } catch {
+      setToast(translate("en", "languageLoadError"));
+    }
+  }, []);
 
   useEffect(() => {
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
@@ -451,27 +854,33 @@ export default function Home() {
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
-  const filteredRecipes = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return recipes.filter((recipe) => {
-      const matchesView =
-        view === "shared"
-          ? Boolean(recipe.sharedBy)
-          : view === "favorites"
-            ? recipe.favorite
-            : view === "recent"
-              ? !recipe.sharedBy
-              : !recipe.sharedBy;
-      const matchesTag = activeTag === "All recipes" || recipe.tags.includes(activeTag);
-      const matchesSearch =
-        !query ||
-        [recipe.title, recipe.description, ...recipe.tags, recipe.sharedBy ?? ""]
-          .join(" ")
-          .toLowerCase()
-          .includes(query);
-      return matchesView && matchesTag && matchesSearch;
-    });
-  }, [activeTag, recipes, search, view]);
+  useEffect(() => {
+    if (!filterMenuOpen) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && !filterMenuRef.current?.contains(event.target)) {
+        setFilterMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFilterMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [filterMenuOpen]);
+
+  const filteredRecipes = useMemo(
+    () =>
+      recipeCandidates.filter(
+        (recipe) =>
+          totalRecipeTime(recipe) >= minimumCookTimeValue &&
+          totalRecipeTime(recipe) <= maxCookTimeValue,
+      ),
+    [maxCookTimeValue, minimumCookTimeValue, recipeCandidates],
+  );
 
   const viewCopy: Record<View, { title: string; eyebrow: string; description: string }> = {
     cookbook: {
@@ -528,7 +937,7 @@ export default function Home() {
     setRecipes((current) => [...copies, ...current]);
     setSelectedIds([]);
     setView("cookbook");
-    setActiveTag("All recipes");
+    clearRecipeFilters();
     setToast(
       t("editableCopiesAdded", {
         count: copies.length,
@@ -543,7 +952,7 @@ export default function Home() {
     setSelectedRecipe(copy);
     setSelectedServings(copy.servings);
     setView("cookbook");
-    setActiveTag("All recipes");
+    clearRecipeFilters();
     setToast(t("editableCopyAdded"));
   };
 
@@ -554,14 +963,21 @@ export default function Home() {
   const updateIngredient = (
     setter: Dispatch<SetStateAction<Ingredient[]>>,
     index: number,
-    key: keyof Ingredient,
+    key: "metric" | "imperial" | "name",
     value: string,
   ) => {
-    setter((current) =>
-      current.map((ingredient, ingredientIndex) =>
-        ingredientIndex === index ? { ...ingredient, [key]: value } : ingredient,
-      ),
-    );
+    setter((current) => current.map((ingredient, ingredientIndex) => {
+      if (ingredientIndex !== index) return ingredient;
+      if (key === "name") return { ...ingredient, name: value };
+      const sourceSystem = key;
+      const counterpart = key === "metric" ? "imperial" : "metric";
+      return {
+        ...ingredient,
+        [key]: value,
+        [counterpart]: convertAmount(value, counterpart),
+        sourceSystem,
+      };
+    }));
   };
 
   const moveInList = <T,>(
@@ -603,7 +1019,7 @@ export default function Home() {
     setDraftImportNotice("");
     setDraftTitle("");
     setDraftImage("");
-    setDraftTags(["New"]);
+    setDraftTags([]);
     setDraftDescription("");
     setDraftIngredients([{ metric: "", imperial: "", name: "" }]);
     setDraftSteps([""]);
@@ -645,7 +1061,7 @@ export default function Home() {
         setDraftServings(result.servings ?? 2);
         setDraftPrepTime(result.prepTimeMinutes ?? 0);
         setDraftCookTime(result.cookTimeMinutes ?? 0);
-        setDraftTags(result.tags.length ? result.tags : ["Imported"]);
+        setDraftTags(result.tags);
         setImportValue(result.sourceUrl);
         setDraftImportNotice(
           result.warnings.length
@@ -701,7 +1117,7 @@ export default function Home() {
     setRecipes((current) => [recipe, ...current]);
     setImportOpen(false);
     setView("cookbook");
-    setActiveTag("All recipes");
+    clearRecipeFilters();
     setToast(t("draftSaved"));
   };
 
@@ -740,8 +1156,48 @@ export default function Home() {
       Seafood: "seafood",
       Baking: "baking",
       Sweet: "sweet",
+      "Air fryer": "airFryer",
+      Breakfast: "breakfast",
+      "Budget-friendly": "budgetFriendly",
+      "Dairy-free": "dairyFree",
+      Dessert: "dessert",
+      Dinner: "dinner",
+      "Freezer-friendly": "freezerFriendly",
+      "Gluten-free": "glutenFree",
+      "High-protein": "highProtein",
+      "Kid-friendly": "kidFriendly",
+      Lunch: "lunch",
+      "Make-ahead": "makeAhead",
+      "Meal prep": "mealPrep",
+      "Nut-free": "nutFree",
+      "One-pot": "onePot",
+      Pescatarian: "pescatarian",
+      Snack: "snack",
+      Vegan: "vegan",
+      American: "american",
+      Asian: "asian",
+      Beef: "beef",
+      Cheese: "cheese",
+      Chicken: "chicken",
+      Chinese: "chinese",
+      Fish: "fish",
+      French: "french",
+      Indian: "indian",
+      Italian: "italian",
+      Japanese: "japanese",
+      Korean: "korean",
+      Lamb: "lamb",
+      Mediterranean: "mediterranean",
+      Mexican: "mexican",
+      "Middle Eastern": "middleEastern",
+      Pork: "pork",
+      Thai: "thai",
+      Turkey: "turkey",
     };
-    return tagKeys[tag] ? t(tagKeys[tag]) : tag;
+    const matchingTag = Object.keys(tagKeys).find(
+      (knownTag) => knownTag.toLowerCase() === tag.toLowerCase(),
+    );
+    return matchingTag ? t(tagKeys[matchingTag]) : tag;
   };
 
   const localizedFilter = (filter: View) => {
@@ -810,7 +1266,12 @@ export default function Home() {
                     onClick={() => {
                       setLanguage(option.code);
                       setLanguageOpen(false);
-                      setToast(translate(option.code, "languageSaved", { language: option.label }));
+                      try {
+                        window.localStorage.setItem("letemcook-language", option.code);
+                        setToast(translate(option.code, "languageSaved", { language: option.label }));
+                      } catch {
+                        setToast(translate(option.code, "languageSaveError"));
+                      }
                     }}
                   >
                     {option.label}
@@ -840,7 +1301,7 @@ export default function Home() {
                 onClick={() => {
                   setView(filter.id);
                   setSelectedIds([]);
-                  setActiveTag("All recipes");
+                  setSelectedFilterTags([]);
                 }}
               >
                 <Icon name={filter.icon} size={19} />
@@ -859,13 +1320,13 @@ export default function Home() {
               <Icon name="plus" size={16} />
             </button>
           </div>
-          <button className="collection-link" onClick={() => { setActiveTag("Weeknight"); setView("cookbook"); }}>
+          <button className="collection-link" onClick={() => { setSelectedFilterTags(["Weeknight"]); setView("cookbook"); }}>
             <span className="collection-dot dot-sage" /> {t("weeknightCollection")}
           </button>
-          <button className="collection-link" onClick={() => { setActiveTag("Vegetarian"); setView("cookbook"); }}>
+          <button className="collection-link" onClick={() => { setSelectedFilterTags(["Vegetarian"]); setView("cookbook"); }}>
             <span className="collection-dot dot-peach" /> {t("plantsCollection")}
           </button>
-          <button className="collection-link" onClick={() => { setActiveTag("Weekend"); setView("cookbook"); }}>
+          <button className="collection-link" onClick={() => { setSelectedFilterTags(["Weekend"]); setView("cookbook"); }}>
             <span className="collection-dot dot-lilac" /> {t("sundayCollection")}
           </button>
           <div className="sidebar-bottom">
@@ -900,31 +1361,6 @@ export default function Home() {
                 <span>{view === "shared" ? t("sharedRecipes") : t("recipesSaved")}</span>
               </div>
             </div>
-
-            {view === "cookbook" && (
-              <section className="featured">
-                <div className="featured-copy">
-                  <span className="featured-kicker"><Icon name="sparkle" size={14} /> {t("inspiration")}</span>
-                  <h2>{t("featuredTitle")}<br />{t("featuredTitleSecond")} <em>{t("featuredTitleEmphasis")}</em></h2>
-                  <p>{t("featuredBody")}</p>
-                  <button className="text-button" onClick={() => openRecipe(recipes.find((recipe) => recipe.id === "tomato-orzo") ?? recipes[0])}>
-                    {t("takeALook")} <Icon name="arrow" size={17} />
-                  </button>
-                  <span className="featured-doodle" aria-hidden="true">✳</span>
-                </div>
-                <div className="featured-photo">
-                  <Image
-                    src="https://images.unsplash.com/photo-1473093295043-cdd812d0e601?auto=format&fit=crop&w=1400&q=90"
-                    alt=""
-                    fill
-                    priority
-                    sizes="(max-width: 760px) 100vw, 55vw"
-                    unoptimized
-                  />
-                  <div className="photo-caption"><span>{t("midweekMoment")}</span><strong>Tomato orzo, 35 min</strong></div>
-                </div>
-              </section>
-            )}
 
             {view === "shared" && (
               <section className="sharing-note">
@@ -961,21 +1397,178 @@ export default function Home() {
             </div>
 
             <div className="filter-row">
-              <div className="tag-filters" role="group" aria-label={t("filterRecipes")}>
-                {tags.map((tag) => (
-                  <button
-                    key={tag}
-                    className={`tag-filter ${activeTag === tag ? "tag-filter-active" : ""}`}
-                    onClick={() => setActiveTag(tag)}
-                  >
-                    {tag === "Quick" && <span className="tag-spark">✳</span>}
-                    {localizedTag(tag)}
-                  </button>
-                ))}
+              <div className="recipe-filter-dropdown" ref={filterMenuRef}>
+                <button
+                  type="button"
+                  className="filter-menu-button"
+                  aria-expanded={filterMenuOpen}
+                  aria-controls="recipe-filter-panel"
+                  onClick={() => setFilterMenuOpen((open) => !open)}
+                >
+                  <Icon name="more" size={17} />
+                  <span>{t("filterRecipes")}</span>
+                  {activeFilterCount > 0 && <span className="filter-count">{activeFilterCount}</span>}
+                </button>
+                {filterMenuOpen && <div className="filter-popover" id="recipe-filter-panel">
+                  <fieldset className="filter-tag-group">
+                    <legend>{t("filterTags")}</legend>
+                    <div className="filter-tag-options">
+                      {[...new Set([...suggestedTags, ...availableTags])]
+                        .slice()
+                        .sort((a, b) => localizedTag(a).localeCompare(localizedTag(b), language))
+                        .map((tag) => (
+                          <label className="filter-tag-option" key={tag}>
+                            <input
+                              type="checkbox"
+                              checked={selectedFilterTags.includes(tag)}
+                              onChange={(event) =>
+                                setSelectedFilterTags((current) =>
+                                  event.target.checked
+                                    ? [...current, tag]
+                                    : current.filter((selectedTag) => selectedTag !== tag),
+                                )
+                              }
+                            />
+                            <span>{localizedTag(tag)}</span>
+                          </label>
+                        ))}
+                    </div>
+                  </fieldset>
+                  <div className="filter-field">
+                    <span>{t("minimumCookTime")}</span>
+                    <div className="time-range-slider">
+                      <div className="time-range-track" />
+                      <div
+                        className="time-range-selected-track"
+                        style={{
+                          left: `${(minimumCookTimeValue / timeSliderMax) * 100}%`,
+                          width: `${((maxCookTimeValue - minimumCookTimeValue) / timeSliderMax) * 100}%`,
+                        }}
+                      />
+                      <input
+                        className="time-range-min"
+                        type="range"
+                        min="0"
+                        max={timeSliderMax}
+                        value={minimumCookTimeValue}
+                        aria-label={t("minimumCookTime")}
+                        disabled={maxAvailableCookTime === 0}
+                        onChange={(event) =>
+                          setMinimumCookTimeFilter(
+                            Math.min(Number(event.target.value), maxCookTimeValue),
+                          )
+                        }
+                      />
+                      <input
+                        className="time-range-max"
+                        type="range"
+                        min="0"
+                        max={timeSliderMax}
+                        value={maxCookTimeValue}
+                        aria-label={t("maximumCookTime")}
+                        disabled={maxAvailableCookTime === 0}
+                        onChange={(event) =>
+                          setMaxCookTimeFilter(
+                            Math.max(Number(event.target.value), minimumCookTimeValue),
+                          )
+                        }
+                      />
+                    </div>
+                    <strong>{t("betweenMinutes", { min: minimumCookTimeValue, max: maxCookTimeValue })}</strong>
+                  </div>
+                  <div className="filter-field ingredient-filter-field">
+                    <label htmlFor="ingredient-filter-input">{t("filterByIngredient")}</label>
+                    <input
+                      id="ingredient-filter-input"
+                      type="search"
+                      role="combobox"
+                      aria-autocomplete="list"
+                      aria-expanded={ingredientSuggestions.length > 0}
+                      aria-controls="ingredient-filter-suggestions"
+                      aria-activedescendant={
+                        activeIngredientSuggestion >= 0
+                          ? `ingredient-filter-option-${activeIngredientSuggestion}`
+                          : undefined
+                      }
+                      value={ingredientInput}
+                      onChange={(event) => {
+                        setIngredientInput(event.target.value);
+                        setActiveIngredientSuggestion(-1);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "ArrowDown" && ingredientSuggestions.length > 0) {
+                          event.preventDefault();
+                          setActiveIngredientSuggestion(
+                            (current) => (current + 1) % ingredientSuggestions.length,
+                          );
+                        } else if (event.key === "ArrowUp" && ingredientSuggestions.length > 0) {
+                          event.preventDefault();
+                          setActiveIngredientSuggestion((current) =>
+                            current <= 0 ? ingredientSuggestions.length - 1 : current - 1,
+                          );
+                        } else if (event.key === "Enter") {
+                          event.preventDefault();
+                          addIngredientFilter(
+                            ingredientSuggestions[activeIngredientSuggestion] ?? ingredientInput,
+                          );
+                        } else if (event.key === "Escape") {
+                          setActiveIngredientSuggestion(-1);
+                        }
+                      }}
+                      placeholder={t("ingredientFilterPlaceholder")}
+                      autoComplete="off"
+                    />
+                    {ingredientSuggestions.length > 0 && (
+                      <div
+                        id="ingredient-filter-suggestions"
+                        className="ingredient-filter-suggestions"
+                        role="listbox"
+                      >
+                        {ingredientSuggestions.map((ingredient, index) => (
+                          <button
+                            type="button"
+                            role="option"
+                            id={`ingredient-filter-option-${index}`}
+                            aria-selected={activeIngredientSuggestion === index}
+                            aria-label={t("addIngredientFilter", { ingredient })}
+                            key={ingredient}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onMouseMove={() => setActiveIngredientSuggestion(index)}
+                            onClick={() => addIngredientFilter(ingredient)}
+                          >
+                            {ingredient}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {selectedFilterIngredients.length > 0 && (
+                      <div className="selected-ingredient-filters">
+                        {selectedFilterIngredients.map((ingredient) => (
+                          <button
+                            type="button"
+                            className="selected-ingredient-chip"
+                            key={ingredient}
+                            aria-label={t("removeIngredientFilter", { ingredient })}
+                            onClick={() =>
+                              setSelectedFilterIngredients((current) =>
+                                current.filter((item) => item !== ingredient),
+                              )
+                            }
+                          >
+                            {ingredient}<Icon name="close" size={12} />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <p className="filter-hint">{t("ingredientFilterHint")}</p>
+                  </div>
+                  {activeFilterCount > 0 && (
+                    <button type="button" className="filter-clear-button" onClick={clearRecipeFilters}>
+                      {t("clearFilters")}
+                    </button>
+                  )}
+                </div>}
               </div>
-              <button className="filter-icon-button" onClick={() => setToast(t("moreFiltersComingSoon"))} aria-label={t("moreFilters")}>
-                <Icon name="more" size={19} />
-              </button>
             </div>
 
             {filteredRecipes.length ? (
@@ -1010,7 +1603,6 @@ export default function Home() {
                         >
                           <Icon name="heart" size={18} />
                         </button>
-                        {recipe.tags.includes("Quick") && <span className="photo-badge"><Icon name="sun" size={12} /> {t("quickAndGood")}</span>}
                       </div>
                       <div className="card-body">
                         <div className="card-heading">
@@ -1020,11 +1612,17 @@ export default function Home() {
                         </div>
                         <p className="recipe-description">{recipe.description}</p>
                         <div className="card-meta">
-                          <span><Icon name="sun" size={14} /> {recipe.prepTime + recipe.cookTime} {t("minutesShort")}</span>
+                          <span><Icon name="sun" size={14} /> {totalRecipeTime(recipe)} {t("minutesShort")}</span>
                           <span className="meta-divider">·</span>
                           <span>{recipe.servings} {t("servings").toLowerCase()}</span>
-                          <span className="card-tag">{localizedTag(recipe.tags[0])}</span>
                         </div>
+                        {recipe.tags.length > 0 && (
+                          <div className="card-tags">
+                            {[...new Set(recipe.tags)].map((tag) => (
+                              <span className="card-tag" key={tag}>{localizedTag(tag)}</span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </article>
                   );
@@ -1035,7 +1633,7 @@ export default function Home() {
                 <span className="empty-icon"><Icon name={view === "favorites" ? "heart" : "book"} size={24} /></span>
                 <h3>{search ? t("noRecipesFound") : view === "favorites" ? t("noFavorites") : t("freshPage")}</h3>
                 <p>{search ? t("trySearchOrClear") : t("tryFilterOrAdd")}</p>
-                <button className="button button-soft" onClick={() => { setSearch(""); setActiveTag("All recipes"); }}>
+                <button className="button button-soft" onClick={() => { setSearch(""); clearRecipeFilters(); }}>
                   {t("clearFilters")}
                 </button>
               </div>
@@ -1075,6 +1673,7 @@ export default function Home() {
                   <label className="form-field">{t("prepMin")}<input type="number" min="0" value={editDraft.prepTime} onChange={(event) => setEditField("prepTime", Number(event.target.value))} /></label>
                   <label className="form-field">{t("cookMin")}<input type="number" min="0" value={editDraft.cookTime || ""} onChange={(event) => setEditField("cookTime", Number(event.target.value))} /></label>
                 </div>
+                <TagEditor selectedTags={editDraft.tags} availableTags={availableTags} suggestedTags={suggestedTags} onChange={(value) => setEditField("tags", value)} label={t("recipeTags")} chooseTags={t("chooseTags")} placeholder={t("tagNamePlaceholder")} addLabel={t("addTag")} localizeTag={localizedTag} language={language} />
                 <label className="form-field">{t("photoUrl")}<input type="url" value={editDraft.image.startsWith("data:") ? "" : editDraft.image} onChange={(event) => setEditField("image", event.target.value)} placeholder="https://…" /></label>
                 <label className="form-field photo-upload-label">{t("addPhotoDevice")}<input type="file" accept="image/*" onChange={(event) => handlePhoto(event.target.files?.[0], (dataUrl) => setEditField("image", dataUrl))} /></label>
                 <div className="editor-section-head"><div><h3>{t("ingredients")}</h3><span>{t("keepBothAmounts")}</span></div><button type="button" className="small-add" onClick={() => setEditField("ingredients", [...editDraft.ingredients, { metric: "", imperial: "", name: "" }])}><Icon name="plus" size={15} /> {t("add")}</button></div>
@@ -1083,7 +1682,21 @@ export default function Home() {
                     <div className="ingredient-edit-row" key={`ingredient-${index}`}>
                       <input aria-label={t("metricAmount", { number: index + 1 })} value={ingredient.metric} onChange={(event) => setEditField("ingredients", editDraft.ingredients.map((item, itemIndex) => itemIndex === index ? { ...item, metric: event.target.value } : item))} placeholder={t("metricPlaceholder")} />
                       <input aria-label={t("imperialAmount", { number: index + 1 })} value={ingredient.imperial} onChange={(event) => setEditField("ingredients", editDraft.ingredients.map((item, itemIndex) => itemIndex === index ? { ...item, imperial: event.target.value } : item))} placeholder={t("imperialPlaceholder")} />
-                      <input aria-label={t("ingredientNumber", { number: index + 1 })} value={ingredient.name} onChange={(event) => setEditField("ingredients", editDraft.ingredients.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item))} placeholder={t("ingredientPlaceholder")} />
+                      <IngredientNameInput
+                        id={`edit-ingredient-${index}`}
+                        value={ingredient.name}
+                        suggestions={allRecipeIngredients}
+                        label={t("ingredientNumber", { number: index + 1 })}
+                        placeholder={t("ingredientPlaceholder")}
+                        onChange={(name) =>
+                          setEditField(
+                            "ingredients",
+                            editDraft.ingredients.map((item, itemIndex) =>
+                              itemIndex === index ? { ...item, name } : item,
+                            ),
+                          )
+                        }
+                      />
                       <button type="button" className="move-button" disabled={index === 0} onClick={() => moveInList(editDraft.ingredients, index, -1, (next) => setEditField("ingredients", next))} aria-label={t("moveIngredientUp", { number: index + 1 })}>↑</button>
                       <button type="button" className="move-button" disabled={index === editDraft.ingredients.length - 1} onClick={() => moveInList(editDraft.ingredients, index, 1, (next) => setEditField("ingredients", next))} aria-label={t("moveIngredientDown", { number: index + 1 })}>↓</button>
                       <button type="button" className="row-remove" onClick={() => setEditField("ingredients", editDraft.ingredients.filter((_, itemIndex) => itemIndex !== index))} aria-label={t("removeIngredient", { number: index + 1 })}><Icon name="close" size={14} /></button>
@@ -1236,6 +1849,9 @@ export default function Home() {
                   <label className="form-field">{t("prepMin")}<input type="number" min="0" value={draftPrepTime} onChange={(event) => setDraftPrepTime(Number(event.target.value))} /></label>
                   <label className="form-field">{t("cookMin")}<input type="number" min="0" value={draftCookTime || ""} onChange={(event) => setDraftCookTime(Number(event.target.value))} /></label>
                 </div>
+                <TagEditor selectedTags={draftTags} availableTags={availableTags} suggestedTags={suggestedTags} onChange={setDraftTags} label={t("recipeTags")} chooseTags={t("chooseTags")} placeholder={t("tagNamePlaceholder")} addLabel={t("addTag")} localizeTag={localizedTag} language={language} />
+                <label className="form-field">{t("photoUrl")}<input type="url" value={draftImage.startsWith("data:") ? "" : draftImage} onChange={(event) => setDraftImage(event.target.value)} placeholder="https://…" /></label>
+                <label className="form-field photo-upload-label">{t("addPhotoDevice")}<input type="file" accept="image/*" onChange={(event) => handlePhoto(event.target.files?.[0], setDraftImage)} /></label>
                 {(draftImage || importPhoto) && <div className="draft-photo-preview"><Image src={draftImage || importPhoto} alt={t("selectedPhotoAlt")} fill sizes="480px" unoptimized /></div>}
                 <div className="editor-section-head"><div><h3>{t("ingredients")}</h3><span>{t("amountsStay")}</span></div><button type="button" className="small-add" onClick={() => setDraftIngredients((current) => [...current, { metric: "", imperial: "", name: "" }])}><Icon name="plus" size={15} /> {t("add")}</button></div>
                 <div className="ingredient-editor">
@@ -1243,7 +1859,14 @@ export default function Home() {
                     <div className="ingredient-edit-row" key={`new-ingredient-${index}`}>
                       <input aria-label={t("metricAmount", { number: index + 1 })} value={ingredient.metric} onChange={(event) => updateIngredient(setDraftIngredients, index, "metric", event.target.value)} placeholder={t("metricPlaceholder")} />
                       <input aria-label={t("imperialAmount", { number: index + 1 })} value={ingredient.imperial} onChange={(event) => updateIngredient(setDraftIngredients, index, "imperial", event.target.value)} placeholder={t("imperialPlaceholder")} />
-                      <input aria-label={t("ingredientNumber", { number: index + 1 })} value={ingredient.name} onChange={(event) => updateIngredient(setDraftIngredients, index, "name", event.target.value)} placeholder={t("ingredientPlaceholder")} />
+                      <IngredientNameInput
+                        id={`new-ingredient-${index}`}
+                        value={ingredient.name}
+                        suggestions={allRecipeIngredients}
+                        label={t("ingredientNumber", { number: index + 1 })}
+                        placeholder={t("ingredientPlaceholder")}
+                        onChange={(name) => updateIngredient(setDraftIngredients, index, "name", name)}
+                      />
                       <button type="button" className="row-remove" onClick={() => setDraftIngredients((current) => current.filter((_, itemIndex) => itemIndex !== index))} aria-label={t("removeIngredient", { number: index + 1 })}><Icon name="close" size={14} /></button>
                     </div>
                   ))}
