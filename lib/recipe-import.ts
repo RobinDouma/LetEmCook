@@ -40,11 +40,7 @@ const SHARED_UNITS = new Set(["st"]);
 const FRACTIONS = "¼½¾⅓⅔⅛⅜⅝⅞⅙⅚⅕⅖⅗⅘⅐⅑⅒";
 const NUMBER = `(?:\\d+(?:[.,]\\d+)?(?:\\s*(?:\\d+\\/\\d+|[${FRACTIONS}]))?|\\d+\\/\\d+|[${FRACTIONS}])`;
 const QUANTITY_PREFIX = new RegExp(
-<<<<<<< HEAD
   `^(${NUMBER}(?:\\s*(?:to|[-–])\\s*${NUMBER})?(?:\\s*[x×]\\s*${NUMBER})?)(?:\\s+|(?=[a-zA-Zµ°])|$)(.*)$`,
-=======
-  `^((?:\\d+(?:[.,]\\d+)?(?:\\s+\\d+\\/\\d+)?|\\d+\\/\\d+|[${FRACTIONS}])(?:\\s*(?:to|[-–])\\s*(?:\\d+(?:[.,]\\d+)?|[${FRACTIONS}]))?(?:\\s*[x×]\\s*\\d+(?:[.,]\\d+)?)?)(?:\\s+|(?=[a-zA-Zµ°])|$)(.*)$`,
->>>>>>> e22a03536562f315bbddb8faa58fe609fe7a597c
   "i",
 );
 const RECIPE_UNIT =
@@ -507,18 +503,13 @@ function parseIngredient(value: string): ImportedIngredient {
     : rawQuantity;
   let name = match[2].trim();
   const unitMatch = name.match(/^(?:(?:fl\.?\s?oz|fluid\s+ounces?)|[^\s,]+)/i);
-<<<<<<< HEAD
   const unit = unitMatch && normalizeUnit(unitMatch[0]);
-=======
-  const unit = unitMatch?.[0]?.toLowerCase().replace(/[.,]/g, "").replace(/\s+/g, " ");
->>>>>>> e22a03536562f315bbddb8faa58fe609fe7a597c
 
   if (
     unitMatch &&
     unit &&
     (METRIC_UNITS.has(unit) || IMPERIAL_UNITS.has(unit) || SHARED_UNITS.has(unit))
   ) {
-<<<<<<< HEAD
     const remainder = name.slice(unitMatch[0].length);
     const isPounds = ["lb", "lbs", "pound", "pounds"].includes(unit);
     const extraOunces = isPounds
@@ -531,10 +522,6 @@ function parseIngredient(value: string): ImportedIngredient {
       amount = `${amount} ${unitMatch[0]}`;
       name = remainder.trim();
     }
-=======
-    amount = `${amount} ${unitMatch[0]}`;
-    name = name.slice(unitMatch[0].length).trim();
->>>>>>> e22a03536562f315bbddb8faa58fe609fe7a597c
     const sourceSystem = METRIC_UNITS.has(unit)
       ? "metric"
       : IMPERIAL_UNITS.has(unit)
