@@ -837,6 +837,7 @@ const swedishMessages: Partial<Record<TranslationKey, string>> = {
   seafood: "Fisk och skaldjur",
   baking: "Bakning",
   sweet: "Sött",
+<<<<<<< HEAD
   airFryer: "Airfryer",
   american: "Amerikansk",
   asian: "Asiatisk",
@@ -874,6 +875,8 @@ const swedishMessages: Partial<Record<TranslationKey, string>> = {
   thai: "Thailändsk",
   turkey: "Kalkon",
   vegan: "Veganskt",
+=======
+>>>>>>> e22a03536562f315bbddb8faa58fe609fe7a597c
   minutesShort: "min",
   yourCookbook: "Din kokbok",
   cookbookEyebrow: "En plats för dina favoritsmaker",
@@ -908,6 +911,7 @@ const swedishMessages: Partial<Record<TranslationKey, string>> = {
   recipePlural: "recept",
   curated: "Utvalt för dig",
   filterRecipes: "Filtrera recept",
+<<<<<<< HEAD
   filterTags: "Taggar",
   chooseTags: "Välj taggar",
   minimumCookTime: "Minsta tillagningstid",
@@ -921,6 +925,8 @@ const swedishMessages: Partial<Record<TranslationKey, string>> = {
   recipeTags: "Taggar",
   tagNamePlaceholder: "Skriv en tagg",
   addTag: "Lägg till tagg",
+=======
+>>>>>>> e22a03536562f315bbddb8faa58fe609fe7a597c
   moreFilters: "Fler filter",
   openRecipe: "Öppna {title}",
   deselectRecipe: "Avmarkera {title}",

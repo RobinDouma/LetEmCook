@@ -204,6 +204,7 @@ function convertParsedAmount(
       unit: target === "metric" ? "°C" : "°F",
     };
   }
+<<<<<<< HEAD
   if (target === "metric" && (source.unit === "tbsp" || source.unit === "tsp")) {
     const factor = source.unit === "tbsp" ? 15 : 5;
     return {
@@ -212,6 +213,8 @@ function convertParsedAmount(
       unit: "ml",
     };
   }
+=======
+>>>>>>> e22a03536562f315bbddb8faa58fe609fe7a597c
   if (source.metric === (target === "metric")) {
     if (target === "metric" && ["msk", "tsk", "krm", "kopp"].includes(source.unit)) {
       return {
