@@ -1,19 +1,45 @@
 :root {
   color-scheme: light;
-  --paper: #f8f6f0;
-  --paper-deep: #f0eee6;
-  --white: #fffefa;
-  --ink: #263a31;
-  --ink-soft: #50645a;
-  --muted: #8a9187;
-  --line: #e9e6dd;
-  --green: #284b3c;
-  --green-deep: #1d3c30;
-  --green-pale: #e8eee8;
-  --orange: #e4774f;
-  --orange-pale: #fbede5;
+  
+  /* ==========================================================================
+     UNIFIED COLOR SYSTEM - INDIAN INK & REAL PAPER
+     ========================================================================== */
+  
+  /* Base Paper Colors */
+  --paper: #fdfbf7;
+  --paper-deep: #f5f2eb;
+  --paper-warm: #faf7f0;
+  --white: #fffefc;
+  
+  /* Indian Ink (Deep typography & primary dark tones) */
+  --ink: #1a1d21;
+  --ink-deep: #0f1114;
+  --ink-mid: #2d3138;
+  --ink-soft: #4a4f58;
+  
+  /* Pencil / Graphite (Borders, secondary text, muted elements) */
+  --pencil: #5c5f63;
+  --pencil-soft: #8a8d91;
+  --pencil-light: #b8babd;
+  --pencil-pale: #e8e9eb;
+  
+  /* Sepia / Warm Accent (Highlights, active states) */
+  --sepia: #8b6f4a;
+  --sepia-pale: #f5efe8;
+  
+  /* Legacy aliases mapped to the unified palette */
+  --line: var(--pencil-pale);
+  --green: var(--ink-mid);
+  --green-deep: var(--ink-deep);
+  --orange: var(--sepia);
+  --muted: var(--pencil-soft);
+
   --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
   --sans: "Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", sans-serif;
+  
+  /* Clean smooth paper background without noisy SVG overlay */
+  --paper-grain: none;
+  --paper-grain-subtle: none;
 }
 
 * {
@@ -28,6 +54,7 @@ body {
 
 body {
   background: var(--paper);
+  background-image: var(--paper-grain);
   color: var(--ink);
   font-family: var(--sans);
   font-size: 14px;
@@ -48,7 +75,7 @@ button {
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid #d88a68;
+  outline: 3px solid var(--sepia);
   outline-offset: 3px;
 }
 
@@ -66,8 +93,9 @@ button:disabled {
   align-items: center;
   gap: 48px;
   padding: 0 42px;
-  background: rgba(255, 254, 250, 0.94);
-  border-bottom: 1px solid var(--line);
+  background: rgba(255, 254, 252, 0.96);
+  background-image: var(--paper-grain-subtle);
+  border-bottom: 1px solid var(--pencil-pale);
   position: sticky;
   top: 0;
   z-index: 20;
@@ -82,7 +110,7 @@ button:disabled {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--green-deep);
+  color: var(--ink-deep);
   cursor: pointer;
   font-family: var(--serif);
   font-size: 24px;
@@ -91,7 +119,7 @@ button:disabled {
 }
 
 .brand > span:last-child > span {
-  color: var(--orange);
+  color: var(--sepia);
 }
 
 .brand-mark {
@@ -100,8 +128,8 @@ button:disabled {
   width: 35px;
   height: 35px;
   border-radius: 12px;
-  background: var(--green);
-  color: #fff9eb;
+  background: var(--ink-deep);
+  color: var(--paper);
   transform: rotate(-6deg);
 }
 
@@ -116,10 +144,11 @@ button:disabled {
   gap: 11px;
   width: min(390px, 34vw);
   padding: 0 12px;
-  background: #f6f5f0;
-  border: 1px solid #efede6;
+  background: var(--paper-warm);
+  background-image: var(--paper-grain-subtle);
+  border: 1px solid var(--pencil-pale);
   border-radius: 11px;
-  color: #828980;
+  color: var(--pencil-soft);
 }
 
 .search-box input {
@@ -134,12 +163,12 @@ button:disabled {
 }
 
 .search-box input::placeholder {
-  color: #969c93;
+  color: var(--pencil-light);
 }
 
 .search-box:focus-within {
-  border-color: #b7c8b7;
-  box-shadow: 0 0 0 3px #e6ede5;
+  border-color: var(--pencil);
+  box-shadow: 0 0 0 3px var(--sepia-pale);
 }
 
 .search-box kbd {
@@ -162,8 +191,9 @@ button:disabled {
   display: flex;
   gap: 2px;
   padding: 3px;
-  background: #f3f1ea;
-  border: 1px solid #eeece4;
+  background: var(--paper-warm);
+  background-image: var(--paper-grain-subtle);
+  border: 1px solid var(--pencil-pale);
   border-radius: 9px;
 }
 
@@ -172,7 +202,7 @@ button:disabled {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #7f887f;
+  color: var(--pencil-soft);
   cursor: pointer;
   font-size: 10px;
   transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease;
@@ -180,8 +210,8 @@ button:disabled {
 
 .unit-toggle .unit-active {
   background: var(--white);
-  color: var(--green);
-  box-shadow: 0 1px 3px #263a3112;
+  color: var(--ink-deep);
+  box-shadow: 0 1px 3px #0f111412;
   font-weight: 700;
 }
 
@@ -192,7 +222,7 @@ button:disabled {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #708076;
+  color: var(--pencil-soft);
   cursor: pointer;
 }
 
@@ -212,8 +242,9 @@ button:disabled {
 
 .language-button:hover,
 .quiet-icon:hover {
-  color: var(--green);
-  background: #f1f3ed;
+  color: var(--ink-deep);
+  background: var(--paper-warm);
+  background-image: var(--paper-grain-subtle);
 }
 
 .language-menu {
@@ -224,14 +255,15 @@ button:disabled {
   width: 246px;
   padding: 10px;
   background: var(--white);
-  border: 1px solid var(--line);
+  background-image: var(--paper-grain-subtle);
+  border: 1px solid var(--pencil-pale);
   border-radius: 13px;
-  box-shadow: 0 18px 42px #233c2c1c;
+  box-shadow: 0 18px 42px #0f11141c;
 }
 
 .language-menu p {
   margin: 4px 8px 7px;
-  color: #90978e;
+  color: var(--pencil-soft);
   font-size: 10px;
   font-weight: 750;
   letter-spacing: 1px;
@@ -255,13 +287,13 @@ button:disabled {
 
 .language-menu button:hover,
 .language-menu button.language-selected {
-  background: #f1f4ee;
+  background: var(--sepia-pale);
 }
 
 .language-menu small {
   display: block;
   margin: 7px 8px 4px;
-  color: var(--muted);
+  color: var(--pencil-soft);
   font-size: 10px;
   line-height: 1.55;
 }
@@ -286,24 +318,26 @@ button:disabled {
 }
 
 .button-primary {
-  background: var(--green);
-  color: #fffdf6;
-  box-shadow: 0 2px 6px #19372920;
+  background: var(--ink-deep);
+  color: var(--paper);
+  box-shadow: 0 2px 6px #0f111420;
 }
 
 .button-primary:hover {
-  background: #1f3f31;
-  box-shadow: 0 4px 12px #1937292a;
+  background: var(--ink-mid);
+  box-shadow: 0 4px 12px #0f11142a;
 }
 
 .button-soft {
-  background: #f1f3ed;
-  border-color: #e9ede5;
-  color: var(--green);
+  background: var(--paper-warm);
+  background-image: var(--paper-grain-subtle);
+  border-color: var(--pencil-pale);
+  color: var(--ink-mid);
 }
 
 .button-soft:hover {
-  background: #e8eee6;
+  background: var(--paper-deep);
+  background-image: var(--paper-grain-subtle);
 }
 
 .top-add {
@@ -316,15 +350,15 @@ button:disabled {
   height: 34px;
   display: inline-grid;
   place-items: center;
-  border: 2px solid #fffefa;
+  border: 2px solid var(--white);
   border-radius: 50%;
-  background: #d7aa83;
-  color: #fffaf1;
+  background: var(--ink-mid);
+  color: var(--paper);
   cursor: pointer;
   font-family: var(--serif);
   font-size: 15px;
   font-weight: 700;
-  box-shadow: 0 0 0 1px #e7ddd0;
+  box-shadow: 0 0 0 1px var(--pencil-pale);
 }
 
 .workspace {
@@ -338,8 +372,9 @@ button:disabled {
   display: flex;
   flex-direction: column;
   padding: 33px 17px 18px;
-  background: #fbfaf6;
-  border-right: 1px solid var(--line);
+  background: var(--paper-warm);
+  background-image: var(--paper-grain-subtle);
+  border-right: 1px solid var(--pencil-pale);
 }
 
 .sidebar-label {
@@ -1119,14 +1154,14 @@ button:disabled {
 }
 
 .time-range-slider input[type="range"]::-webkit-slider-thumb {
-  width: 16px;
-  height: 16px;
-  margin-top: -6px;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
   appearance: none;
-  border: 2px solid #fffefa;
+  border: none;
   border-radius: 50%;
-  background: var(--green);
-  box-shadow: 0 1px 5px #1f382b44;
+  background: var(--ink-deep);
+  box-shadow: 0 1px 3px rgba(15, 17, 20, 0.25);
   cursor: grab;
   pointer-events: auto;
 }
@@ -1134,10 +1169,10 @@ button:disabled {
 .time-range-slider input[type="range"]::-moz-range-thumb {
   width: 12px;
   height: 12px;
-  border: 2px solid #fffefa;
+  border: none;
   border-radius: 50%;
-  background: var(--green);
-  box-shadow: 0 1px 5px #1f382b44;
+  background: var(--ink-deep);
+  box-shadow: 0 1px 3px rgba(15, 17, 20, 0.25);
   cursor: grab;
   pointer-events: auto;
 }

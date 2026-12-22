@@ -13,7 +13,7 @@ Open [http://localhost:3000](http://localhost:3000). Use `npm run build` to crea
 
 ## Prototype notes
 
-- Sample recipes and interactions are demo data held in React state; changes reset when the page refreshes.
+- Recipes are stored in a Supabase `recipes` table and loaded on page start; favorites, edits, copies, and new recipes persist to Supabase. If Supabase is unreachable, the built-in sample recipes are shown as a fallback.
 - Recipe creation supports website/video links, pasted text, a local photo, and manual entry. HTTPS links are read server-side for published schema.org Recipe data and page metadata; extracted details open as an editable draft. Pages without structured recipe data need manual ingredient and step entry. Video transcripts are not extracted.
 - The link-import endpoint accepts public HTTPS hosts only, follows a limited number of redirects, pins DNS lookups to public addresses, and applies request-size and timeout limits.
 - No authentication, cloud photo upload, AI extraction, or database service is connected.

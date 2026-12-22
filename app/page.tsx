@@ -16,6 +16,7 @@ import {
   type AppLanguage,
   type TranslationKey,
 } from "@/lib/translations";
+import { supabase } from "@/lib/supabase";
 
 type Ingredient = {
   metric: string;
@@ -61,6 +62,40 @@ type RecipeImportResult = {
   warnings: string[];
   error?: string;
 };
+
+const toRow = (recipe: Recipe) => ({
+  id: recipe.id,
+  title: recipe.title,
+  description: recipe.description,
+  image: recipe.image,
+  tags: recipe.tags,
+  favorite: recipe.favorite,
+  servings: recipe.servings,
+  prep_time: recipe.prepTime,
+  cook_time: recipe.cookTime,
+  ingredients: recipe.ingredients,
+  steps: recipe.steps,
+  shared_by: recipe.sharedBy ?? null,
+  copied_from: recipe.copiedFrom ?? null,
+  source: recipe.source ?? null,
+});
+
+const fromRow = (row: Record<string, unknown>): Recipe => ({
+  id: String(row.id),
+  title: String(row.title ?? ""),
+  description: String(row.description ?? ""),
+  image: String(row.image ?? ""),
+  tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
+  favorite: Boolean(row.favorite),
+  servings: Number(row.servings ?? 1),
+  prepTime: Number(row.prep_time ?? 0),
+  cookTime: Number(row.cook_time ?? 0),
+  ingredients: Array.isArray(row.ingredients) ? (row.ingredients as Ingredient[]) : [],
+  steps: Array.isArray(row.steps) ? (row.steps as string[]) : [],
+  sharedBy: row.shared_by ? String(row.shared_by) : undefined,
+  copiedFrom: row.copied_from ? String(row.copied_from) : undefined,
+  source: row.source ? String(row.source) : undefined,
+});
 
 const initialRecipes: Recipe[] = [
   {
@@ -639,7 +674,26 @@ function IngredientNameInput({
 }
 
 export default function Home() {
-  const [recipes, setRecipes] = useState(initialRecipes);
+  const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [recipesLoaded, setRecipesLoaded] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadRecipes = async () => {
+      const { data, error } = await supabase.from("recipes").select("*");
+      if (cancelled) return;
+      if (error) {
+        setRecipes(initialRecipes);
+      } else {
+        setRecipes((data ?? []).map(fromRow));
+      }
+      setRecipesLoaded(true);
+    };
+    loadRecipes();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [view, setView] = useState<View>("cookbook");
   const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const [selectedFilterTags, setSelectedFilterTags] = useState<string[]>([]);
@@ -914,14 +968,18 @@ export default function Home() {
   };
 
   const toggleFavorite = (id: string) => {
+    let nextFavorite = false;
     setRecipes((current) =>
-      current.map((recipe) =>
-        recipe.id === id ? { ...recipe, favorite: !recipe.favorite } : recipe,
-      ),
+      current.map((recipe) => {
+        if (recipe.id !== id) return recipe;
+        nextFavorite = !recipe.favorite;
+        return { ...recipe, favorite: nextFavorite };
+      }),
     );
     setSelectedRecipe((current) =>
       current?.id === id ? { ...current, favorite: !current.favorite } : current,
     );
+    void supabase.from("recipes").update({ favorite: nextFavorite }).eq("id", id);
   };
 
   const toggleSelected = (id: string) => {
@@ -935,6 +993,7 @@ export default function Home() {
     if (!selected.length) return;
     const copies = selected.map(makeEditableCopy);
     setRecipes((current) => [...copies, ...current]);
+    void supabase.from("recipes").upsert(copies.map(toRow));
     setSelectedIds([]);
     setView("cookbook");
     clearRecipeFilters();
@@ -949,6 +1008,7 @@ export default function Home() {
   const addSharedCopy = (recipe: Recipe) => {
     const copy = makeEditableCopy(recipe);
     setRecipes((current) => [copy, ...current]);
+    void supabase.from("recipes").upsert(toRow(copy));
     setSelectedRecipe(copy);
     setSelectedServings(copy.servings);
     setView("cookbook");
@@ -1004,6 +1064,7 @@ export default function Home() {
       steps: editDraft.steps.filter((step) => step.trim()),
     };
     setRecipes((current) => current.map((recipe) => (recipe.id === updated.id ? updated : recipe)));
+    void supabase.from("recipes").upsert(toRow(updated));
     setSelectedRecipe(updated);
     setSelectedServings(updated.servings);
     setEditDraft(null);
@@ -1115,6 +1176,7 @@ export default function Home() {
           : undefined,
     };
     setRecipes((current) => [recipe, ...current]);
+    void supabase.from("recipes").upsert(toRow(recipe));
     setImportOpen(false);
     setView("cookbook");
     clearRecipeFilters();
