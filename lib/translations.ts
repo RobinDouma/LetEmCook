@@ -269,6 +269,8 @@ const messages = {
     noSteps: "The page didn't publish cooking steps; add them yourself.",
     noServings: "The page didn't specify servings; check the default.",
     noCookTime: "The page didn't list a separate cook time; review that field.",
+    deleteRecipe: "Delete recipe",
+    recipeDeleted: "Recipe deleted.",
   },
   nl: {
     documentTitle: "LetEmCook — jouw recepten, jouw manier",
@@ -530,6 +532,8 @@ const messages = {
     noSteps: "De pagina bevat geen bereidingsstappen; voeg ze zelf toe.",
     noServings: "De pagina vermeldt geen aantal porties; controleer de standaardwaarde.",
     noCookTime: "De pagina vermeldt geen aparte bereidingstijd; controleer dit veld.",
+    deleteRecipe: "Verwijder recipt",
+    recipeDeleted: "Recept verwijderd.",
   },
   es: {
     documentTitle: "LetEmCook — tus recetas, a tu manera",
@@ -791,6 +795,8 @@ const messages = {
     noSteps: "La página no publicó los pasos; añádelos manualmente.",
     noServings: "La página no indicó las raciones; revisa el valor predeterminado.",
     noCookTime: "La página no indicó un tiempo de cocción independiente; revisa ese campo.",
+    deleteRecipe: "Eliminar receta",
+    recipeDeleted: "Receta eliminada.",
   },
 } satisfies Record<Exclude<AppLanguage, "sv">, Record<string, string>>;
 
@@ -1054,6 +1060,8 @@ const swedishMessages: Partial<Record<TranslationKey, string>> = {
   noSteps: "Sidan publicerade inga tillagningssteg; lägg till dem själv.",
   noServings: "Sidan angav inte antal portioner; kontrollera standardvärdet.",
   noCookTime: "Sidan angav ingen separat tillagningstid; kontrollera fältet.",
+  deleteRecipe: "Ta bort recept",
+  recipeDeleted: "Receptet har tagits bort.",
 };
 
 const completeMessages: Record<AppLanguage, Partial<Record<TranslationKey, string>>> = {

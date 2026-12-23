@@ -119,7 +119,7 @@ button:disabled {
 }
 
 .brand > span:last-child > span {
-  color: var(--sepia);
+  color: #47735a;
 }
 
 .brand-mark {

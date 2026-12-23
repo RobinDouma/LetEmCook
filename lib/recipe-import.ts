@@ -617,11 +617,7 @@ export function extractRecipe(html: string, sourceUrl: string): ImportedRecipe {
   const totalTimeMinutes = readMinutes(recipe.totalTime);
   const image = publicImageUrl(readImage(recipe.image), sourceUrl);
   const steps = instructionText(recipe.recipeInstructions);
-  const tags = [
-    ...readStringList(recipe.recipeCategory),
-    ...readStringList(recipe.recipeCuisine),
-    ...readStringList(recipe.keywords),
-  ].filter((tag, index, values) => values.findIndex((value) => value.toLowerCase() === tag.toLowerCase()) === index);
+  const tags: string[] = [];
   const warnings: string[] = [];
   if (!ingredients.length) warnings.push("The page didn't publish an ingredient list; add the ingredients yourself.");
   if (!steps.length) warnings.push("The page didn't publish cooking steps; add them yourself.");

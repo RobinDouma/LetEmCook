@@ -473,6 +473,7 @@ function makeEditableCopy(recipe: Recipe): Recipe {
   };
 }
 
+
 function TagEditor({
   selectedTags,
   availableTags,
@@ -497,72 +498,168 @@ function TagEditor({
   language: AppLanguage;
 }) {
   const [newTag, setNewTag] = useState("");
+  const [isOpen, setIsOpen] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+
   const choiceMap = new Map<string, string>();
+
   for (const tag of [...tagSuggestions, ...availableTags, ...selectedTags]) {
-    if (tag.trim()) choiceMap.set(tag.toLowerCase(), choiceMap.get(tag.toLowerCase()) ?? tag.trim());
+    if (tag.trim()) {
+      choiceMap.set(
+        tag.toLowerCase(),
+        choiceMap.get(tag.toLowerCase()) ?? tag.trim(),
+      );
+    }
   }
+
   const choices = [...choiceMap.values()].sort(
     (a, b) => localizeTag(a).localeCompare(localizeTag(b), language),
   );
 
   const isSelected = (tag: string) =>
-    selectedTags.some((selectedTag) => selectedTag.toLowerCase() === tag.toLowerCase());
+    selectedTags.some(
+      (selectedTag) => selectedTag.toLowerCase() === tag.toLowerCase(),
+    );
+
+  const query = newTag.trim().toLocaleLowerCase();
+
+  const matches = choices.filter(
+    (tag) =>
+      (!query || localizeTag(tag).toLocaleLowerCase().includes(query)) &&
+      !isSelected(tag),
+  );
+
+  const listId = "tag-editor-suggestions";
+
+  const addTag = (tag: string) => {
+    const canonicalTag =
+      choices.find((choice) => choice.toLowerCase() === tag.toLowerCase()) ?? tag.trim();
+
+    if (canonicalTag && !isSelected(canonicalTag)) {
+      onChange([...selectedTags, canonicalTag]);
+    }
+
+    setNewTag("");
+    setIsOpen(false);
+    setActiveSuggestion(-1);
+  };
+
   const toggleTag = (tag: string) => {
     onChange(
       isSelected(tag)
-        ? selectedTags.filter((selectedTag) => selectedTag.toLowerCase() !== tag.toLowerCase())
+        ? selectedTags.filter(
+            (selectedTag) => selectedTag.toLowerCase() !== tag.toLowerCase(),
+          )
         : [...selectedTags, tag],
     );
-  };
-
-  const addTag = () => {
-    const tag = newTag.trim();
-    if (!tag) return;
-    const canonicalTag = choices.find((choice) => choice.toLowerCase() === tag.toLowerCase()) ?? tag;
-    if (!isSelected(canonicalTag)) {
-      onChange([...selectedTags, canonicalTag]);
-    }
-    setNewTag("");
   };
 
   return (
     <div className="tag-editor">
       <span className="tag-editor-label">{label}</span>
-      <details className="tag-select">
-        <summary>
-          <span className="tag-select-summary-text">
-            {selectedTags.length ? selectedTags.map(localizeTag).join(", ") : chooseTags}
-          </span>
-        </summary>
-        <div className="tag-select-options" role="group" aria-label={label}>
-          {choices.map((tag) => (
-            <label className="tag-select-option" key={tag}>
-              <input
-                type="checkbox"
-                checked={isSelected(tag)}
-                onChange={() => toggleTag(tag)}
-              />
-              <span>{localizeTag(tag)}</span>
-            </label>
-          ))}
+
+      <div className="tag-select">
+        <div className="tag-select-summary-text">
+          {selectedTags.length
+            ? selectedTags.map(localizeTag).join(", ")
+            : chooseTags}
         </div>
-      </details>
-      <div className="tag-entry">
-        <input
-          value={newTag}
-          onChange={(event) => setNewTag(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              addTag();
+
+        <div className="tag-entry ingredient-name-field">
+          <input
+            role="combobox"
+            aria-label={placeholder}
+            aria-autocomplete="list"
+            aria-expanded={isOpen && matches.length > 0}
+            aria-controls={listId}
+            aria-activedescendant={
+              isOpen && activeSuggestion >= 0
+                ? `${listId}-option-${activeSuggestion}`
+                : undefined
             }
-          }}
-          placeholder={placeholder}
-          aria-label={placeholder}
-        />
-        <button type="button" className="small-add" onClick={addTag} disabled={!newTag.trim()}>
-          {addLabel}
-        </button>
+            value={newTag}
+            onFocus={() => setIsOpen(true)}
+            onBlur={() => setIsOpen(false)}
+            onChange={(event) => {
+              setNewTag(event.target.value);
+              setActiveSuggestion(-1);
+              setIsOpen(true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown" && matches.length > 0) {
+                event.preventDefault();
+                setIsOpen(true);
+                setActiveSuggestion((current) =>
+                  (current + 1) % matches.length,
+                );
+              } else if (event.key === "ArrowUp" && matches.length > 0) {
+                event.preventDefault();
+                setIsOpen(true);
+                setActiveSuggestion((current) =>
+                  current <= 0 ? matches.length - 1 : current - 1,
+                );
+              } else if (event.key === "Enter") {
+                event.preventDefault();
+
+                if (isOpen && matches.length > 0) {
+                  addTag(matches[activeSuggestion] ?? matches[0]);
+                } else if (newTag.trim()) {
+                  addTag(newTag);
+                }
+              } else if (event.key === "Escape") {
+                setIsOpen(false);
+                setActiveSuggestion(-1);
+              }
+            }}
+            placeholder={placeholder}
+            autoComplete="off"
+          />
+
+          {isOpen && matches.length > 0 && (
+            <div
+              id={listId}
+              className="ingredient-filter-suggestions ingredient-name-suggestions"
+              role="listbox"
+            >
+              {matches.map((tag, index) => (
+                <button
+                  type="button"
+                  role="option"
+                  id={`${listId}-option-${index}`}
+                  aria-selected={activeSuggestion === index}
+                  key={tag}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseMove={() => setActiveSuggestion(index)}
+                  onClick={() => addTag(tag)}
+                >
+                  {localizeTag(tag)}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="small-add"
+            onClick={() => addTag(newTag)}
+            disabled={!newTag.trim()}
+          >
+            {addLabel}
+          </button>
+        </div>
+      </div>
+
+      <div className="tag-select-options" role="group" aria-label={label}>
+        {selectedTags.map((tag) => (
+          <label className="tag-select-option" key={tag}>
+            <input
+              type="checkbox"
+              checked
+              onChange={() => toggleTag(tag)}
+            />
+            <span>{localizeTag(tag)}</span>
+          </label>
+        ))}
       </div>
     </div>
   );
@@ -1071,6 +1168,14 @@ export default function Home() {
     setToast(t("recipeUpdated"));
   };
 
+  const deleteRecipe = (id: string) => {
+    setRecipes((current) => current.filter((recipe) => recipe.id !== id));
+    void supabase.from("recipes").delete().eq("id", id);
+    setEditDraft(null);
+    setSelectedRecipe(null);
+    setToast(t("recipeDeleted"));
+  };
+
   const startImport = () => {
     setImportOpen(true);
     setImportMethod("link");
@@ -1276,7 +1381,7 @@ export default function Home() {
     <div className="app-shell">
       <header className="topbar">
         <button className="brand" onClick={() => setView("cookbook")} aria-label={t("home")}>
-          <span className="brand-mark"><Icon name="sun" size={19} /></span>
+          <span className="brand-mark"><Icon name="book" size={19} /></span>
           <span>Let<span>Em</span>Cook</span>
         </button>
         <label className="search-box">
@@ -1674,7 +1779,7 @@ export default function Home() {
                         </div>
                         <p className="recipe-description">{recipe.description}</p>
                         <div className="card-meta">
-                          <span><Icon name="sun" size={14} /> {totalRecipeTime(recipe)} {t("minutesShort")}</span>
+                          <span><Icon name="book" size={14} /> {totalRecipeTime(recipe)} {t("minutesShort")}</span>
                           <span className="meta-divider">·</span>
                           <span>{recipe.servings} {t("servings").toLowerCase()}</span>
                         </div>
@@ -1779,6 +1884,18 @@ export default function Home() {
                 </div>
                 <div className="edit-actions">
                   <button type="button" className="button button-soft" onClick={() => setEditDraft(null)}>{t("cancel")}</button>
+                  <button
+                    type="button"
+                    className="button button-soft delete-recipe-button"
+                    style={{ color: "#e11d48", borderColor: "#fecdd3" }}
+                    onClick={() => {
+                      if (window.confirm(t("deleteRecipe") + "?")) {
+                        deleteRecipe(editDraft.id);
+                      }
+                    }}
+                  >
+                    {t("deleteRecipe")} <Icon name="close" size={17} />
+                  </button>
                   <button type="submit" className="button button-primary">{t("saveChanges")} <Icon name="check" size={17} /></button>
                 </div>
               </form>
